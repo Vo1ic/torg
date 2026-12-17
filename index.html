@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ТОРГ — 60 секунд, щоб вибити ціну</title>
+<meta name="description" content="Інтерактивна гра-тренажер переговорів: клієнт тисне ціну, ти називаєш свою. Три персонажі, 4 раунди, чесний результат у грн/год.">
+<style>
+  :root { --bg:#0D0D0D; --panel:#151515; --line:#2B2B2B; --red:#C7502A; --gold:#E0B84A; --grey:#9AA0A6; --fg:#E6E3DD; --ok:#6FA86F; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; line-height:1.5; }
+  .wrap { max-width:860px; margin:0 auto; padding:26px 16px 70px; }
+  .brand { color:var(--red); font-size:.7rem; letter-spacing:.14em; text-transform:uppercase; }
+  h1 { font-size:1.7rem; letter-spacing:.02em; margin:6px 0 4px; text-transform:uppercase; }
+  .lead { color:var(--grey); font-size:.86rem; }
+  .rule { color:var(--gold); font-size:.78rem; margin-top:8px; }
+  .personas { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin:18px 0; }
+  @media (max-width:680px){ .personas { grid-template-columns:1fr; } }
+  .persona { border:1px solid var(--line); background:var(--panel); padding:14px; cursor:pointer; text-align:left; color:var(--fg); font:inherit; }
+  .persona:hover { border-color:var(--gold); }
+  .persona.active { border-color:var(--red); box-shadow: inset 3px 0 0 var(--red); }
+  .persona .n { font-size:.9rem; }
+  .persona .r { color:var(--grey); font-size:.72rem; margin-top:2px; }
+  .persona .q { color:var(--gold); font-size:.74rem; margin-top:8px; }
+  .board { border:1px solid var(--line); background:var(--panel); padding:16px; }
+  .topbar { display:flex; justify-content:space-between; align-items:baseline; gap:10px; flex-wrap:wrap; border-bottom:1px solid var(--line); padding-bottom:10px; margin-bottom:12px; }
+  .offer { font-size:1.5rem; color:var(--gold); }
+  .meta { color:var(--grey); font-size:.74rem; }
+  .log { height:300px; overflow-y:auto; display:flex; flex-direction:column; gap:8px; padding:4px 2px 8px; }
+  .m { max-width:86%; padding:9px 11px; font-size:.88rem; border:1px solid var(--line); background:#111; }
+  .m.client { align-self:flex-start; border-left:3px solid var(--gold); }
+  .m.player { align-self:flex-end; border-right:3px solid var(--red); text-align:right; }
+  .m.system { align-self:center; color:var(--grey); font-size:.76rem; border:0; background:none; }
+  .controls { border-top:1px solid var(--line); padding-top:12px; margin-top:6px; }
+  .chips { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px; }
+  .chip { border:1px solid var(--line); background:#101010; color:var(--fg); padding:6px 9px; font:inherit; font-size:.78rem; cursor:pointer; }
+  .chip:hover { border-color:var(--gold); }
+  .chip.on { border-color:var(--gold); color:var(--gold); }
+  .row { display:flex; gap:8px; flex-wrap:wrap; }
+  input[type=number] { flex:1; min-width:160px; background:#0F0F0F; border:1px solid var(--line); color:var(--fg); padding:10px; font:inherit; font-size:1rem; }
+  input[type=number]:focus { outline:1px solid var(--gold); border-color:var(--gold); }
+  button.act { border:0; padding:10px 14px; font:inherit; font-size:.78rem; letter-spacing:.08em; text-transform:uppercase; cursor:pointer; }
+  .act.primary { background:var(--red); color:#fff; }
+  .act.ghost { background:#1B1B1B; color:var(--fg); border:1px solid var(--line); }
+  .act.ghost:hover { border-color:var(--gold); }
+  .hint { color:var(--grey); font-size:.72rem; margin-top:8px; }
+  .result { border:1px solid var(--line); background:#111; padding:16px; margin-top:14px; display:none; }
+  .result.show { display:block; }
+  .rating { font-size:2.6rem; line-height:1; color:var(--gold); }
+  .result.good .rating { color:var(--ok); }
+  .result.bad .rating { color:var(--red); }
+  .rlabel { font-size:.95rem; margin-top:4px; }
+  .rstats { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px; margin-top:12px; }
+  .rstat { border:1px solid var(--line); padding:9px 10px; }
+  .rstat .k { color:var(--grey); font-size:.66rem; letter-spacing:.1em; text-transform:uppercase; }
+  .rstat .v { color:var(--gold); font-size:1.05rem; }
+  footer { color:var(--grey); font-size:.7rem; text-align:center; margin-top:24px; border-top:1px solid var(--line); padding-top:12px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="brand">Скат · ТОРГ</div>
+  <h1>Вибий ціну за 60 секунд</h1>
+  <div class="lead">Клієнт називає суму й тисне. Ти називаєш свою — і тримаєш ліміт правок та аванс. Чотири раунди. Головне: не віддати нижче межі.</div>
+  <div class="rule">Твоя межа: 18 000 грн (30 год × 600 грн/год). Нижче — працюєш собі в збиток.</div>
+
+  <div class="personas" id="personas"></div>
+
+  <div class="board">
+    <div class="topbar">
+      <div><span class="offer" id="offer">—</span> <span class="meta" id="who"></span></div>
+      <div class="meta" id="rounds"></div>
+    </div>
+    <div class="log" id="log"></div>
+    <div class="controls" id="controls">
+      <div class="chips">
+        <button class="chip" data-add="500" type="button">+500</button>
+        <button class="chip" data-add="1000" type="button">+1000</button>
+        <button class="chip" data-add="2000" type="button">+2000</button>
+        <button class="chip" id="tAdv" type="button">Аванс 50%</button>
+        <button class="chip" id="tRev" type="button">2 раунди правок</button>
+      </div>
+      <div class="row">
+        <input type="number" id="amount" min="0" step="500" placeholder="Твоя ціна, грн">
+        <button class="act primary" id="say" type="button">Назвати ціну</button>
+        <button class="act ghost" id="accept" type="button">Прийняти</button>
+        <button class="act ghost" id="leave" type="button">Піти</button>
+      </div>
+      <div class="hint" id="hint">Назви цифру. Клієнт або погодиться, або підніме ставку — але раунди обмежені.</div>
+    </div>
+  </div>
+
+  <div class="result" id="result">
+    <div class="rating" id="rating">—</div>
+    <div class="rlabel" id="rlabel"></div>
+    <div class="rstats" id="rstats"></div>
+    <button class="act ghost" id="copy" type="button" style="margin-top:12px">Скопіювати результат</button>
+    <button class="act ghost" id="again" type="button" style="margin-top:12px">Ще раз</button>
+  </div>
+
+  <footer>Скат · ТОРГ · безкоштовно, без реєстрації · <a href="https://github.com/Vo1ic/torg" style="color:var(--grey)">код на GitHub</a></footer>
+</div>
+<script src="engine.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var state = null, terms = { advance: false, revisions: false };
+  var chosen = "skrudzh";
+
+  function renderPersonas() {
+    var box = $("personas");
+    box.innerHTML = "";
+    Object.keys(Torg.PERSONAS).forEach(function (id) {
+      var p = Torg.PERSONAS[id];
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "persona" + (id === chosen ? " active" : "");
+      b.innerHTML = '<div class="n">' + p.name + '</div><div class="r">' + p.role + '</div><div class="q">«' + p.open + '»</div>';
+      b.addEventListener("click", function () { chosen = id; start(); });
+      box.appendChild(b);
+    });
+  }
+
+  function fmt(n) { return Torg.fmt(n); }
+
+  function drawLog() {
+    var log = $("log");
+    log.innerHTML = "";
+    state.log.forEach(function (m) {
+      var d = document.createElement("div");
+      d.className = "m " + m.who;
+      d.textContent = m.text;
+      log.appendChild(d);
+    });
+    log.scrollTop = log.scrollHeight;
+  }
+
+  function draw() {
+    $("offer").textContent = fmt(state.clientOffer) + " грн";
+    $("who").textContent = state.persona.name + " · " + state.persona.role;
+    $("rounds").textContent = state.status === "negotiating"
+      ? "раунд " + (state.round + 1) + " / 4 · твоя межа 18 000"
+      : (state.status === "deal" ? "угода" : "вихід");
+    drawLog();
+    $("accept").textContent = "Прийняти " + fmt(state.clientOffer);
+    var end = state.status !== "negotiating";
+    $("controls").style.display = end ? "none" : "block";
+    if (end) drawResult();
+  }
+
+  function drawResult() {
+    var s = Torg.score(state);
+    var box = $("result");
+    box.className = "result show " + (state.status === "deal" && s.vsWalk >= 0 ? "good" : "bad");
+    $("rating").textContent = s.rating;
+    $("rlabel").textContent = s.label + (state.status === "deal" ? " — фінал: " + fmt(state.finalPrice) + " грн" : "");
+    var cells = [];
+    if (state.status === "deal") {
+      cells.push(["Вибито понад старт", "+" + fmt(s.gain) + " грн", s.gain >= 0]);
+      cells.push(["Ставка за годину", fmt(state.finalPrice / 30) + " грн/год", state.finalPrice >= 18000]);
+      cells.push(["Проти межі 18 000", (s.vsWalk >= 0 ? "+" : "") + fmt(s.vsWalk) + " грн", s.vsWalk >= 0]);
+      cells.push(["Умови", (state.terms.advance ? "аванс 50%" : "без авансу") + " · " + (state.terms.revisions ? "2 правки" : "правки не фіксовані"), state.terms.advance && state.terms.revisions]);
+    } else {
+      cells.push(["Твоя межа", "18 000 грн", true]);
+      cells.push(["Клієнт дав", fmt(state.persona.max) + " грн", state.persona.max >= 18000]);
+      cells.push(["Вихід", "ти відмовилась", true]);
+    }
+    $("rstats").innerHTML = cells.map(function (c) {
+      return '<div class="rstat"><div class="k">' + c[0] + '</div><div class="v" style="color:' + (c[2] ? 'var(--gold)' : 'var(--red)') + '">' + c[1] + '</div></div>';
+    }).join("");
+  }
+
+  function start() {
+    state = Torg.createGame(chosen);
+    terms = { advance: false, revisions: false };
+    $("tAdv").classList.remove("on");
+    $("tRev").classList.remove("on");
+    $("amount").value = "";
+    $("result").className = "";
+    $("result").style.display = "none";
+    $("controls").style.display = "block";
+    renderPersonas();
+    draw();
+    $("amount").placeholder = "Наприклад " + fmt(Math.round(state.clientOffer * 1.2 / 500) * 500);
+  }
+
+  $("say").addEventListener("click", function () {
+    if (!state || state.status !== "negotiating") return;
+    Torg.counter(state, $("amount").value, terms);
+    draw();
+  });
+  $("amount").addEventListener("keydown", function (e) { if (e.key === "Enter") $("say").click(); });
+  $("accept").addEventListener("click", function () {
+    if (!state || state.status !== "negotiating") return;
+    Torg.acceptClientOffer(state); draw();
+  });
+  $("leave").addEventListener("click", function () {
+    if (!state || state.status !== "negotiating") return;
+    Torg.walk(state); draw();
+  });
+  document.querySelectorAll(".chip[data-add]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      if (!state) return;
+      var cur = Number($("amount").value) || state.clientOffer;
+      $("amount").value = Math.max(0, cur + Number(b.dataset.add));
+      $("amount").focus();
+    });
+  });
+  $("tAdv").addEventListener("click", function () { terms.advance = !terms.advance; this.classList.toggle("on", terms.advance); });
+  $("tRev").addEventListener("click", function () { terms.revisions = !terms.revisions; this.classList.toggle("on", terms.revisions); });
+  $("again").addEventListener("click", start);
+  $("copy").addEventListener("click", function () {
+    if (!state) return;
+    var s = Torg.score(state);
+    var txt = "ТОРГ · " + state.persona.name + ": " + (state.status === "deal" ? "вибила " + fmt(state.finalPrice) + " грн (старт " + fmt(state.persona.start) + "), оцінка " + s.rating : "вийшла з переговорів, оцінка D") + " · Скат https://vo1ic.github.io/torg/";
+    navigator.clipboard.writeText(txt).then(function () { $("copy").textContent = "Скопійовано"; setTimeout(function () { $("copy").textContent = "Скопіювати результат"; }, 1500); });
+  });
+
+  start();
+})();
+</script>
+</body>
+</html>
